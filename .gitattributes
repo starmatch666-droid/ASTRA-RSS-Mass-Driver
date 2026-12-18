@@ -1,0 +1,5 @@
+*.dll binary
+*.png binary
+*.mp4 binary
+*.cfg -text
+*.cs -text
