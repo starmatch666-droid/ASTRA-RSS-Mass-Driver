@@ -10,6 +10,16 @@ public partial class RSSMassDriver:PartModule,IAirstreamShield {
  public string mode="自动";
  [KSPField(isPersistant=true,guiActive=true,guiActiveEditor=true,guiName="自定义 G"),UI_FloatRange(minValue=1.5f,maxValue=50,stepIncrement=0.5f)]
  public float customG=5;
+ [KSPField(isPersistant=true,guiActive=true,guiActiveEditor=true,guiName="上升轨迹"),UI_ChooseOption(options=new[]{"混合爬升","SSTO 缓升","MJ PVG"})]
+ public string profile="混合爬升";
+ bool shallow,south,hybrid;
+ float priorG;
+ bool watching;
+ double EffectiveG(){return mode=="自定义"?customG:mode=="载人"||(mode=="自动"&&vessel.GetCrewCount()>0)?5:20;}
+ void WatchG(){
+  if(!watching){watching=true;priorG=customG;}
+  if(customG!=priorG){priorG=customG;mode="自定义";armed=cover=false;deadline=0;}
+ }
  [KSPField(isPersistant=true,guiActive=true,guiActiveEditor=true,guiName="圆轨 km"),UI_FloatRange(minValue=10,maxValue=2000,stepIncrement=5)]
  public float altitude=300;
  [KSPField(isPersistant=true,guiActive=true,guiActiveEditor=true,guiName="倾角 °"),UI_FloatRange(minValue=0,maxValue=180,stepIncrement=0.1f)]
@@ -79,7 +89,7 @@ public partial class RSSMassDriver:PartModule,IAirstreamShield {
    Quaternion targetQ=Quaternion.FromToRotation(facing*Vector3.up,(Vector3)course.normalized)*facing;
    facing=Quaternion.RotateTowards(facing,targetQ,Mathf.Min((float)(32*dt),Quaternion.Angle(facing,targetQ)*(1-Mathf.Exp(-8*(float)dt))));
   }
-  float fade=sol==null?1:Mathf.Clamp01((float)(sol.Tf-t)/6);
+  float fade=shallow?Mathf.Clamp01((float)((target-vessel.mainBody.Radius-vessel.altitude)/10000)):sol==null?1:Mathf.Clamp01((float)(sol.Tf-t)/6);
   float roll=spin*6*(float)dt*fade*Mathf.Clamp01((float)(t-launchUT-1.5)/3);
   facing=facing*Quaternion.AngleAxis(roll,Vector3.up);
   Vector3 anchor=Vector3.zero,vel=Vector3.zero;
@@ -126,7 +136,7 @@ public partial class RSSMassDriver:PartModule,IAirstreamShield {
   double lat=Math.Abs(vessel.latitude);
   if(inc==28.5f&&lat>28.5&&lat<28.7)inc=28.7f;
   if(altitude*1000<=b.atmosphereDepth||Math.Min(inc,180-inc)<lat){Show("请提高轨道高度或选择发射纬度可达的倾角");return;}
-  a=9.80665*(mode=="自定义"?customG:mode=="载人"||(mode=="自动"&&vessel.GetCrewCount()>0)?5:20);
+  WatchG();a=9.80665*EffectiveG();shallow=profile!="MJ PVG";hybrid=profile=="混合爬升";
   target=b.Radius+altitude*1000;i=inc*Math.PI/180;
   var mounts=vessel.FindPartModulesImplementing<AstraLauncher>();
   mount=mounts.FirstOrDefault();
@@ -138,6 +148,7 @@ public partial class RSSMassDriver:PartModule,IAirstreamShield {
    if(Fair.xSections.Any(q=>q.r>mount.size*.5+2.51)){Show("罩体超出净空，请重新拉罩");return;}
    if(Vector3.Dot(mount.part.transform.up,(Vector3)vessel.up)<.998f||vessel.srfSpeed>1){Show("请竖直放置并等待发射台稳定");return;}
    if(!mount.Anchored){Show("等待 AR 发射架锚定地面");return;}
+   south=mount.direction=="自动向南"||(mount.direction=="手动"&&mount.azimuth>90&&mount.azimuth<270);
    pitchGoal=90-mount.elevation;
    double east=Math.Cos(i)/Math.Cos(lat*Math.PI/180);
    double az=Math.Asin(Math.Min(1,Math.Max(-1,east)));
@@ -236,7 +247,7 @@ public partial class RSSMassDriver:PartModule,IAirstreamShield {
     if(!releasing)Guard(t,dt,u,b.gravParameter/r.sqrMagnitude);
     status="出膛稳定 "+speed.ToString("F0")+" m/s";
    }else Track(t,dt,false);
-   if(sol==null&&((t-launchUT)*a>=1000||r.magnitude-b.Radius>.15*(target-b.Radius))){
+   if(!shallow&&sol==null&&((t-launchUT)*a>=1000||r.magnitude-b.Radius>.15*(target-b.Radius))){
     Z=b.angularVelocity.normalized;Y=Vector3d.Cross(Z,u).normalized;X=Vector3d.Cross(Y,Z);
     if(X.sqrMagnitude<.9){Stop("无法建立赤道坐标系");return;}
     sol=Guidance.Solve(Local(r),Local(v),Local(axis),t,b.gravParameter,b.Radius,target,i,a);
@@ -246,6 +257,19 @@ public partial class RSSMassDriver:PartModule,IAirstreamShield {
    Vector3d acc=axis*a;
    if(sol==null&&mount){
     acc=WorldRail(axis,u,b.gravParameter/r.sqrMagnitude);
+   }
+   if(shallow&&!guarding&&((t-launchUT)*a>=1000||r.magnitude-b.Radius>.15*(target-b.Radius))){
+    Z=b.angularVelocity.normalized;
+    if(X.sqrMagnitude<.9){
+     Y=Vector3d.Cross(Z,u).normalized;X=Vector3d.Cross(Y,Z);
+     if(X.sqrMagnitude<.9){Stop("无法建立坐标系");return;}
+     Show((hybrid?"混合爬升 / ":"SSTO 缓升 · 12° / ")+(a/9.80665).ToString("F1")+" G");
+    }
+    bool settled;
+    acc=World(Guidance.Shallow(Local(r),Local(v),new V3(0,0,1),b.gravParameter,target,i,a,south,out settled,hybrid?b.Radius:0,b.atmosphereDepth));
+    trimming=Math.Abs(target-r.magnitude)<10000;
+    status=trimming?"末端拉平":!hybrid?"SSTO · 缓升 12°":Vector3d.Dot(acc,v)<0?"混合 · 减速入轨":vessel.altitude<b.atmosphereDepth?"混合 · 低空加速":"混合 · 高空爬升";
+    if(settled||t-launchUT>7200){Result();return;}
    }
    if(sol!=null&&t>=replan&&sol.Tf-t>5){
     replan=double.PositiveInfinity;
@@ -266,10 +290,7 @@ public partial class RSSMassDriver:PartModule,IAirstreamShield {
      acc=World(Guidance.Trim(Local(r),Local(v),b.gravParameter,target,a,out done));
      status="圆化 高度误差 "+(r.magnitude-target).ToString("F0")+" m";
      if(done||t-sol.Tf>120||r.magnitude-b.Radius<b.atmosphereDepth){
-      var o=vessel.orbit;
-      double ap=o.ApA/1000,pe=o.PeA/1000;
-      bool ok=o.eccentricity<1&&pe*1000>b.atmosphereDepth&&Math.Abs(ap-target/1000+b.Radius/1000)<=5&&Math.Abs(pe-target/1000+b.Radius/1000)<=5&&Math.Abs(o.inclination-i*180/Math.PI)<=.2;
-      Stop(string.Format("{0}  远/近 {1:F1}/{2:F1} km  倾角 {3:F2}°",ok?"圆轨达标":"未达目标",ap,pe,o.inclination));return;
+      Result();return;
      }
     }
    }
@@ -278,6 +299,12 @@ public partial class RSSMassDriver:PartModule,IAirstreamShield {
    if(t>=reportAt){reportAt=t+5;Debug.Log(string.Format("[RSSMassDriver] pitch thrust={0:F1} course={1:F1} vr={2:F1} altitude={3:F0}",thrustPitch,coursePitch,Vector3d.Dot(v,u),r.magnitude-b.Radius));}
    unique.Clear();foreach(var p in load)if(p.rb&&unique.Add(p.rb))p.rb.AddForce((Vector3)acc,ForceMode.Acceleration);
   }catch(Exception ex){Debug.LogException(ex);Stop("制导异常，请接管");}
+ }
+ void Result(){var b=vessel.mainBody;
+      var o=vessel.orbit;
+      double ap=o.ApA/1000,pe=o.PeA/1000;
+      bool ok=o.eccentricity<1&&pe*1000>b.atmosphereDepth&&Math.Abs(ap-target/1000+b.Radius/1000)<=5&&Math.Abs(pe-target/1000+b.Radius/1000)<=5&&Math.Abs(o.inclination-i*180/Math.PI)<=.2;
+      Stop(string.Format("{0}  远/近 {1:F1}/{2:F1} km  倾角 {3:F2}°",ok?"圆轨达标":"未达目标",ap,pe,o.inclination));
  }
  void Stop(string msg){
   active=false;InputLockManager.RemoveControlLock(warpKey);ClearFX();Free();held.Clear();
@@ -291,6 +318,10 @@ public partial class RSSMassDriver:PartModule,IAirstreamShield {
  public void Abort(){if(active)Stop("已停止投射，请接管或还原发射");}
  void OnDestroy(){if(active)Stop(null);}
 }
+
+
+
+
 
 
 

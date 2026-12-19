@@ -42,6 +42,37 @@ public static class Guidance {
   }catch(Exception e){reason=e.Message;}
   return previous;
  }
+ static double Smooth(double x){x=Math.Min(1,Math.Max(0,x));return x*x*(3-2*x);}
+ public static V3 Shallow(V3 r,V3 v,V3 pole,double mu,double goal,double inc,double cap,bool south,out bool done,double ground=0,double atmosphere=0){
+  double R=r.magnitude,dh=goal-R; V3 up=r/R;
+  double vr=V3.Dot(up,v);V3 horizontal=v-vr*up;
+  double speed=horizontal.magnitude,circular=Math.Sqrt(mu/R);
+  V3 east=V3.Cross(pole,up).normalized,north=V3.Cross(up,east);
+  double eastPart=Math.Max(-1,Math.Min(1,Math.Cos(inc)/Math.Max(.00001,V3.Cross(pole,up).magnitude)));
+  V3 initial=east*eastPart+north*((south?-1:1)*Math.Sqrt(1-eastPart*eastPart));
+  V3 tangent=speed>1?horizontal.normalized:initial;
+  V3 normal=V3.Cross(up,tangent);
+  double climb=Math.Tan(Math.PI/15)*Math.Min(circular,speed)*Math.Min(1,speed/(.52*circular));
+  double cruise=circular;
+  if(ground>0){
+   double altitude=R-ground,remaining=Math.Max(0,dh);
+   double edge=atmosphere>0?atmosphere:Math.Min(50000,.3*(goal-ground));
+   double pitch=8+17*Smooth((altitude/edge-.018)/.29)+19*Smooth((altitude-edge)/Math.Max(10000,.65*edge));
+   double end=Math.Sqrt(mu/goal);
+   double ceiling=Math.Min(18000,Math.Sqrt(.55*cap*R));
+   cruise=Math.Max(circular,Math.Min(ceiling,Math.Sqrt(end*end+1.13*cap*remaining)));
+   climb=Math.Tan(pitch*Math.PI/180)*Math.Min(cruise,speed);
+  }
+  double desired=Math.Sign(dh)*Math.Min(climb,Math.Min((ground>0?.78:.32)*Math.Abs(dh),Math.Sqrt((ground>0?1.08:.8)*cap*Math.Abs(dh))));
+  double radial=mu/(R*R)-speed*speed/R+Math.Max(-.75*cap,Math.Min(.75*cap,(ground>0?2.1:1.35)*(desired-vr)));
+  double nz=V3.Dot(pole,tangent),error=V3.Dot(normal,pole)-Math.Cos(inc);
+  double correction=speed*error*nz/(nz*nz+.0003)*.3;
+  V3 plan=tangent*(Math.Min(cap,1.2*(cruise-speed))+.5*vr*speed/R)+normal*Math.Max(-.38*cap,Math.Min(.38*cap,correction));
+  if(speed<.65*circular && (speed<.35*circular||V3.Dot(tangent,initial)<.98))
+   plan=(initial*circular-horizontal).normalized*cap;
+  done=Math.Abs(dh)<200&&Math.Abs(vr)<.4&&Math.Abs(circular-speed)<.3;
+  return Limit(up*radial+Limit(plan,Math.Sqrt(Math.Max(0,cap*cap-radial*radial))),cap);
+ }
  public static V3 Limit(V3 a,double cap){return a.magnitude>cap?a.normalized*cap:a;}
  public static V3 Follow(Solution s,V3 r,V3 v,double t,double dt,double a){
   double h=Math.Min(dt,s.Tf-t);
@@ -60,5 +91,9 @@ public static class Guidance {
   return Limit(radial*up+horizontal*side.normalized,a);
  }
 }}
+
+
+
+
 
 

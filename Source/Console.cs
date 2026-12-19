@@ -11,6 +11,7 @@ public partial class RSSMassDriver{
  [KSPEvent(guiActive=true,guiName="ASTRA · 发射控制台")]
  public void TogglePanel(){visible=!visible;armed=cover=false;deadline=0;}
  void Update(){
+  if(!active&&!spent&&(HighLogic.LoadedSceneIsEditor||HighLogic.LoadedSceneIsFlight))WatchG();
   if(!HighLogic.LoadedSceneIsFlight||!visible)return;
   if(deadline>0&&TimeWarp.CurrentRate!=1){armed=cover=false;deadline=0;Show("倍率变化，取消倒计时");}
   if(!vessel||vessel!=FlightGlobals.ActiveVessel){visible=armed=cover=false;deadline=0;return;}
@@ -57,11 +58,12 @@ public partial class RSSMassDriver{
   string[] labels=active&&!aiming?new[]{"推力仰角","轨道速度仰角","施加过载"}:new[]{"圆轨高度","目标倾角","发射仰角"};
   string[] vals=active&&!aiming?new[]{thrustPitch.ToString("F1")+"°",coursePitch.ToString("F1")+"°",displayG.ToString("F1")+" G"}:new[]{altitude+" km",inc.ToString("F1")+"°",(ar?ar.elevation:90)+"°"};
   for(int k=0;k<3;k++){Label(16+150*k,111,150,labels[k],13,dim,true);Label(16+150*k,142,150,vals[k],22,ice,true);}
-  Label(18,200,445,active||spent?status:(Closed()?"罩体封闭":"罩体未封闭")+"     /     "+(ar?ar.anchorStatus:"垂直投射")+"     /     "+mode+"     /     "+vessel.GetCrewCount()+" 人",14,white);
+  Label(18,200,445,active||spent?status:(Closed()?"罩体封闭":"罩体未封闭")+"     /     "+(ar?ar.anchorStatus:"垂直投射")+"  /  "+mode+" "+EffectiveG().ToString("0.#")+" G",14,white);
   if(!active&&!spent){
    Label(18,240,209,"轴向自旋     "+spin.ToString("F0")+" RPM",15,dim);
    if(!armed)spin=Mathf.Round(GUI.HorizontalSlider(new Rect(230,249,227,22),spin,0,30));
-   Label(18,281,450,"在底座设置轨道与过载，在支架设置发射方向",14,dim);
+   if(Key(18,276,202,36,profile,slate)&&!armed)profile=profile=="混合爬升"?"SSTO 缓升":profile=="SSTO 缓升"?"MJ PVG":"混合爬升";
+   if(Key(230,276,234,36,"自定义 "+customG.ToString("0.#")+" G",mode=="自定义"?0xa26316:slate)&&!armed)mode="自定义";
    if(Key(16,328,215,49,armed?"01   已授权  /  解除":"01   接通发射授权",armed?0xa26316:slate)&&ready){armed=!armed;cover=false;deadline=0;}
    if(Key(241,328,225,49,cover?"02   关闭保险盖":"02   打开保险盖",cover?0xa26316:slate)&&armed){cover=!cover;deadline=0;}
    if(cover&&armed&&ready){
@@ -81,5 +83,9 @@ public partial class RSSMassDriver{
   GUI.DragWindow(new Rect(0,0,415,58));
  }
 }
+
+
+
+
 
 
