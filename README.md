@@ -49,3 +49,11 @@ Run from Windows PowerShell with a local KSP installation and .NET Framework com
 ~~~
 
 The script builds into the ignored build directory and runs 32 vacuum trajectory cases plus synthetic handoff checks. The tests do not simulate Unity physics, UI or other mods. No game files or third-party libraries are included in the release. The release uses the same plugin binary as the flight above.
+
+## License / 许可
+
+[MIT + NO CLAUDE (MITNC-1.0)](LICENSE)
+
+Only original code, configuration and documentation by starmatch666-droid are covered. Third-party material, including upstream text, assets and dependencies, remains subject to its original terms.
+
+仅适用于本项目作者的原创代码、配置和文档。第三方内容沿用原许可。
