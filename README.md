@@ -52,8 +52,14 @@ The script builds into the ignored build directory and runs 32 vacuum trajectory
 
 ## License / 许可
 
-[MIT + NO CLAUDE (MITNC-1.0)](LICENSE)
+[STARM-NC-1.0](LICENSE)
 
 Only original code, configuration and documentation by starmatch666-droid are covered. Third-party material, including upstream text, assets and dependencies, remains subject to its original terms.
 
 仅适用于本项目作者的原创代码、配置和文档。第三方内容沿用原许可。
+
+### Noncommercial use / 非商业使用
+
+[STARM-NC-1.0](LICENSE) applies only to the author’s original contributions. Free sharing and modifications require attribution. Free public videos and streams may earn platform ad revenue. Other commercial use requires written permission. Anthropic is excluded. Third-party terms remain in effect.
+
+仅限作者原创部分。允许署名后免费转载和修改，免费公开的实况、展示、评测和教程可获得平台广告分成。其他商用须另获书面许可。禁止 Anthropic 使用。第三方内容沿用原授权。
